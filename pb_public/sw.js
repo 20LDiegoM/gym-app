@@ -1,6 +1,6 @@
 // Service worker: guarda la app para que abra sin conexión en el gym.
 // Las llamadas a /api/ siempre van a la red (los datos se cachean en la app).
-const CACHE = "hierro-v3";
+const CACHE = "hierro-v4";
 const SHELL = [
   "./", "index.html", "style.css", "app.js", "vendor/pocketbase.es.mjs",
   "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png",

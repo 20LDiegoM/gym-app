@@ -46,10 +46,9 @@ const pbDate = (d) => new Date(d).toISOString().replace("T", " ");
 const parseDate = (s) => new Date(String(s).replace(" ", "T"));
 const fmtDate = (d, opts = { weekday: "short", day: "numeric", month: "short" }) => parseDate(d).toLocaleDateString("es", opts);
 const mmss = (sec) => { sec = Math.max(0, Math.round(sec)); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`; };
-const duration = (a, b) => {
-  const m = Math.round((parseDate(b) - parseDate(a)) / 60000);
-  return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
-};
+const durationMin = (m) => { m = Math.round(m); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
+const duration = (a, b) => durationMin((parseDate(b) - parseDate(a)) / 60000);
+const FORGOT_MIN = 180; // más de 3 h: seguro se olvidó terminar
 const exName = (id, fallback) => S.exMap.get(id)?.name || fallback || "Ejercicio";
 const exImg = (id, frame = 0) => { const m = S.exMap.get(id)?.media; return m ? `ex/${encodeURIComponent(m)}/${frame}.jpg` : ""; };
 const thumb = (id, cls = "thumb") => {
@@ -482,6 +481,7 @@ function toggleSet(ei, si) {
     if (s.r === "") s.r = row?.querySelector('[data-f="r"]')?.placeholder || "";
     if (num(s.r) == null && num(s.w) == null) { toast("Pon el peso y las reps"); return; }
     s.done = true;
+    S.active.lastDone = Date.now(); // para sugerir la duración real si se olvida terminar
     // ¿récord personal?
     const val = e1rm(num(s.w) || 0, num(s.r) || 0);
     const histBest = bestE1rm(ex.exercise, S.active.client_id);
@@ -535,6 +535,14 @@ async function finishWorkout() {
   }
   if (pending && !confirm(`Hay ${pending} serie(s) sin marcar; no se guardarán. ¿Terminar igual?`)) return;
 
+  let ended = new Date();
+  const elapsed = (ended - new Date(A.started)) / 60000;
+  if (elapsed > FORGOT_MIN) {
+    const guess = A.lastDone ? Math.round((A.lastDone - new Date(A.started)) / 60000) + 3 : 60;
+    const min = await askDuration(Math.min(Math.max(guess, 1), FORGOT_MIN), `Llevás ${durationMin(elapsed)} con este entreno. ¿Se te olvidó terminarlo? Poné cuánto duró de verdad.`);
+    if (min) ended = new Date(new Date(A.started).getTime() + min * 60000);
+  }
+
   const volume = data.reduce((v, e) => v + e.sets.reduce((a, s) => a + s.w * s.r, 0), 0);
   const prs = data.reduce((n, e) => n + e.sets.filter((s) => s.pr).length, 0);
   const rec = {
@@ -542,7 +550,7 @@ async function finishWorkout() {
     name: A.name.trim() || "Entreno",
     routine: A.routine,
     started: pbDate(A.started),
-    ended: pbDate(new Date()),
+    ended: pbDate(ended),
     notes: A.notes,
     data, volume, client_id: A.client_id,
   };
@@ -915,10 +923,11 @@ function renderWorkoutDetail(id) {
     <div class="top"><button class="back" onclick="history.back()">‹</button><h1>${esc(w.name)}</h1></div>
     <div class="sub">${fmtDate(w.started, { weekday: "long", day: "numeric", month: "long", year: "numeric" })} · ${parseDate(w.started).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" })}</div>
     <div class="stats">
-      <div class="stat"><b>${w.ended ? duration(w.started, w.ended) : "–"}</b><span>duración</span></div>
+      <${w._pending ? "div" : "button"} class="stat${w._pending ? "" : " stat-edit"}" id="durEdit"><b>${w.ended ? duration(w.started, w.ended) : "–"}</b><span>duración${w._pending ? "" : " ✎"}</span></${w._pending ? "div" : "button"}>
       <div class="stat"><b class="num">${fmt(w.volume, 0)}</b><span>volumen (${u})</span></div>
       <div class="stat"><b>${(w.data || []).reduce((n, e) => n + e.sets.length, 0)}</b><span>series</span></div>
     </div>
+    ${!w._pending && w.ended && (parseDate(w.ended) - parseDate(w.started)) / 60000 > FORGOT_MIN ? `<div class="sub" style="margin-top:8px">¿Se te olvidó terminarlo? Tocá la duración para corregirla.</div>` : ""}
     ${(w.data || []).map((e) => `
       <div class="card" style="margin-top:12px">
         <div class="list-item"><h3><a href="#/progreso/${e.exercise}">${esc(exName(e.exercise, e.name))}</a></h3></div>
@@ -930,6 +939,16 @@ function renderWorkoutDetail(id) {
       ${w._pending ? "" : `<button class="btn ghost danger block" id="del">Eliminar entreno</button>`}
     </div>`;
   $("#again").onclick = () => startWorkout(null, w);
+  if (!w._pending) $("#durEdit").onclick = async () => {
+    const cur = w.ended ? Math.round((parseDate(w.ended) - parseDate(w.started)) / 60000) : 60;
+    const min = await askDuration(Math.min(cur, FORGOT_MIN), "¿Cuánto duró este entreno?");
+    if (!min) return;
+    const ended = pbDate(parseDate(w.started).getTime() + min * 60000);
+    try {
+      await pb.collection("workouts").update(w.id, { ended });
+      w.ended = ended; cacheData(); renderWorkoutDetail(id); toast("Duración actualizada");
+    } catch { toast("No se pudo guardar"); }
+  };
   $("#del")?.addEventListener("click", async () => {
     if (!confirm("¿Eliminar este entreno del historial?")) return;
     try { await pb.collection("workouts").delete(w.id); S.workouts = S.workouts.filter((x) => x.id !== w.id); cacheData(); go("#/historial"); }
@@ -1156,6 +1175,32 @@ function plateModal() {
   };
   $("#pTarget").oninput = calc; $("#pBar").oninput = calc; calc();
   setTimeout(() => $("#pTarget")?.focus(), 50);
+}
+
+// Pide la duración en minutos. Devuelve el número, o null si se cierra sin guardar.
+function askDuration(suggested, text) {
+  return new Promise((resolve) => {
+    let value = null;
+    openModal(`
+      <div class="sheet-head"><h2>Duración del entreno</h2><button class="icon-btn" data-close>✕</button></div>
+      <p class="sub" style="margin-top:0">${esc(text)}</p>
+      <div class="row">
+        <input class="in grow num" id="durMin" type="number" inputmode="numeric" min="1" max="600" value="${suggested}">
+        <span class="sub">minutos</span>
+      </div>
+      <div class="stack" style="margin-top:16px">
+        <button class="btn primary block" id="durSave">Guardar</button>
+        <button class="btn ghost block" data-close>Dejar como está</button>
+      </div>`);
+    const m = $("#modal");
+    m.addEventListener("modalclose", () => resolve(value), { once: true });
+    $("#durSave").onclick = () => {
+      const n = Math.round(num($("#durMin").value));
+      if (!(n >= 1 && n <= 600)) return toast("Poné entre 1 y 600 minutos");
+      value = n; closeModal();
+    };
+    setTimeout(() => $("#durMin")?.select(), 50);
+  });
 }
 
 // ------------------------------ modal ------------------------------
