@@ -14,6 +14,7 @@
   --nav-h: 64px;
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
+  --bar-h: 45px;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: light) {
@@ -48,8 +49,17 @@ a { color: inherit; text-decoration: none; }
 .view {
   max-width: 640px;
   margin: 0 auto;
-  padding: calc(28px + var(--safe-t)) 16px calc(var(--nav-h) + 96px + var(--safe-b));
+  padding: calc(var(--bar-h) + 16px + var(--safe-t)) 16px calc(var(--nav-h) + 96px + var(--safe-b));
 }
+
+/* ---------- barra superior ---------- */
+.appbar {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 20;
+  height: calc(var(--bar-h) + var(--safe-t)); padding-top: var(--safe-t);
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  background: var(--bg); border-bottom: 1px solid var(--line); color: var(--accent);
+}
+.appbar span { color: var(--text); font-weight: 800; font-size: 15px; letter-spacing: .14em; text-transform: uppercase; }
 
 /* ---------- encabezados ---------- */
 .top { display: flex; align-items: center; gap: 12px; margin: 4px 0 18px; }
@@ -116,7 +126,7 @@ textarea.in { min-height: 80px; resize: vertical; }
 .seg button.on { background: var(--accent); color: var(--accent-ink); }
 
 /* ---------- entreno activo ---------- */
-.wk-head { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: calc(20px + var(--safe-t)) 0 10px; margin-top: calc(-28px - var(--safe-t)); }
+.wk-head { position: sticky; top: calc(var(--bar-h) + var(--safe-t)); z-index: 5; background: var(--bg); padding: 10px 0; margin-top: -16px; }
 .wk-head .btn.sm { min-height: 44px; padding: 0 16px; }
 .wk-head .clock { font-size: 14px; color: var(--muted); }
 .wk-name { background: none; border: 0; font-size: 24px; font-weight: 700; width: 100%; padding: 0; outline: none; letter-spacing: -0.02em; }
@@ -192,12 +202,12 @@ tr.done .ck { background: var(--accent); color: var(--accent-ink); border-color:
 
 /* ---------- toast ---------- */
 .toast {
-  position: fixed; top: calc(14px + var(--safe-t)); left: 50%; transform: translateX(-50%); z-index: 60;
+  position: fixed; top: calc(var(--bar-h) + 10px + var(--safe-t)); left: 50%; transform: translateX(-50%); z-index: 60;
   background: var(--text); color: var(--bg); padding: 12px 18px; border-radius: 12px; font-weight: 600;
   max-width: calc(100% - 32px); box-shadow: 0 8px 30px rgba(0,0,0,.3);
 }
 .toast.gold { background: var(--gold); color: #1b1300; }
-.offline { position: sticky; top: 0; z-index: 30; background: var(--gold); color: #1b1300; font-size: 13px; text-align: center; padding: calc(6px + var(--safe-t)) 12px 6px; }
+.offline { position: fixed; left: 0; right: 0; top: calc(var(--bar-h) + var(--safe-t)); z-index: 30; background: var(--gold); color: #1b1300; font-size: 13px; text-align: center; padding: 6px 12px; }
 
 /* ---------- historial / progreso ---------- */
 .list-item { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
